@@ -68,23 +68,14 @@ nav.mobile button,nav.mobile a{padding:.35rem 0;text-decoration:none}
 .cat-row{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem;border-bottom:1px solid var(--border);padding-bottom:1rem}
 .pill{border-radius:999px;padding:.5rem 1.25rem;font-size:.9rem;font-weight:500;background:var(--surface-alt)}
 .pill[aria-pressed="true"]{background:var(--accent);color:#fff}
-.occ-row{display:flex;flex-wrap:wrap;justify-content:center;gap:.75rem;padding:1.25rem 0}
+.occ-row{display:flex;flex-wrap:wrap;justify-content:center;gap:.75rem;padding:1.25rem 0 .25rem}
 .occ{display:flex;flex-direction:column;align-items:center;gap:.4rem;width:76px;text-align:center;padding:0}
 .occ .dot{width:56px;height:56px;border-radius:999px;display:flex;align-items:center;justify-content:center;background:var(--surface-alt);color:var(--accent)}
 .occ .dot svg{width:24px;height:24px}
 .occ[aria-pressed="true"] .dot{background:var(--accent);color:#fff}
 .occ span.lbl{font-size:.78rem;color:var(--dim)}
 .occ[aria-pressed="true"] span.lbl{font-weight:600;color:var(--text)}
-.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem}
-.toolbar .count{font-size:.9rem;color:var(--dim);margin:0}
-.search-box{margin-left:auto;display:flex;align-items:center;gap:.5rem;border:1px solid var(--border);
-  background:var(--surface);border-radius:999px;padding:.15rem .9rem}
-.search-box svg{width:16px;height:16px;color:var(--dim);flex:none}
-.search-box input{border:none;background:transparent;outline:none;width:9.5rem;font-size:.95rem}
-.toolbar label{display:flex;align-items:center;gap:.5rem;font-size:.9rem}
-.toolbar select{border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:.35rem .8rem}
-.toolbar .dim{color:var(--dim)}
-.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1rem;margin-top:1.25rem}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1rem;margin-top:.75rem}
 @media(min-width:768px){ .grid{grid-template-columns:repeat(3,1fr)} }
 @media(min-width:1024px){ .grid{grid-template-columns:repeat(4,1fr)} }
 .card-img{position:relative;overflow:hidden;border-radius:1rem;background:var(--surface-alt)}
@@ -418,24 +409,6 @@ textarea.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;
   </section>
 
   <section class="wrap section" id="catalogue" style="padding-top:0">
-    <div class="toolbar">
-      <p class="count" id="resultCount"></p>
-      <label class="search-box"><span id="searchIcon"></span>
-        <input id="searchInput" type="text" placeholder="Search tulips, frames…" aria-label="Search gifts" />
-      </label>
-      <label><span class="dim">Sort</span>
-        <select id="sortSelect" aria-label="Sort gifts">
-          <option value="featured">Featured</option>
-          <option value="price-asc">Price: low to high</option>
-          <option value="price-desc">Price: high to low</option>
-          <option value="name">Name A–Z</option>
-        </select>
-      </label>
-      <label><span class="dim" id="maxPriceLbl">Up to $200</span>
-        <input id="maxPrice" type="range" min="40" max="200" step="10" value="200" aria-label="Maximum price in dollars" />
-      </label>
-    </div>
-    <p class="hint" style="margin-top:.7rem">Photos show each flower family — every piece is handmade to order in the colours described. Flower Frames arrive in a white shadow-box frame with room for your message.</p>
     <div id="gridHost"></div>
   </section>
 
@@ -728,7 +701,7 @@ function imgTag(p, alt, cls){
     (cls ? ' class="' + cls + '"' : "") + style + " />";
 }
 var state = {
-  view:"shop", category:"All Gifts", occasion:"All occasions", query:"", sort:"featured", maxPrice:200,
+  view:"shop", category:"All Gifts", occasion:"All occasions",
   cart:[], wishlist:[],
   builder:{ flower:CUSTOM.flowers[0], palette:"Blush pink", size:CUSTOM.sizes[1], wrap:"Blush paper", extras:[], message:"" },
   lastOrder:null, adminAuthed:false, adminOpenId:null
@@ -761,7 +734,6 @@ function renderHeader(){
   cb.innerHTML = I.bag + (n ? '<span class="badge-count">'+n+"</span>" : "");
   cb.setAttribute("aria-label", "Shopping bag, " + n + " items");
   $("noticeClose").innerHTML = I.x;
-  $("searchIcon").innerHTML = I.search;
   $("announce").textContent = SHOP.announcement;
 }
 function renderStatic(){
@@ -846,27 +818,18 @@ function renderFilters(){
   });
 }
 function shownProducts(){
-  var q = state.query.trim().toLowerCase();
-  var list = PRODUCTS.filter(function(p){
+  return PRODUCTS.filter(function(p){
     return (state.category==="All Gifts" || p.category===state.category) &&
-      (state.occasion==="All occasions" || p.occasions.indexOf(state.occasion) >= 0) &&
-      p.priceCents <= state.maxPrice*100 &&
-      (!q || (p.name+" "+p.description+" "+p.category).toLowerCase().indexOf(q) >= 0);
+      (state.occasion==="All occasions" || p.occasions.indexOf(state.occasion) >= 0);
   });
-  if (state.sort==="price-asc") list.sort(function(a,b){ return a.priceCents-b.priceCents; });
-  if (state.sort==="price-desc") list.sort(function(a,b){ return b.priceCents-a.priceCents; });
-  if (state.sort==="name") list.sort(function(a,b){ return a.name.localeCompare(b.name); });
-  return list;
 }
 function renderGrid(){
   var list = shownProducts();
-  $("resultCount").textContent = list.length + (list.length===1 ? " gift" : " gifts");
   if (!list.length){
     $("gridHost").innerHTML = '<p class="empty-msg">No gifts match that mix yet. ' +
       '<button type="button" id="clearFilters">Clear filters</button></p>';
     $("clearFilters").addEventListener("click", function(){
-      state.category="All Gifts"; state.occasion="All occasions"; state.query=""; state.maxPrice=200;
-      $("searchInput").value=""; $("maxPrice").value="200"; $("maxPriceLbl").textContent="Up to $200";
+      state.category="All Gifts"; state.occasion="All occasions";
       renderFilters(); renderGrid();
     });
     return;
@@ -1760,13 +1723,6 @@ function init(){
   $("modalWrap").addEventListener("click", function(ev){ if (ev.target === this) closeModal(); });
   document.addEventListener("keydown", function(ev){
     if (ev.key === "Escape"){ closeModal(); closeCart(); }
-  });
-  $("searchInput").addEventListener("input", function(){ state.query = this.value; renderGrid(); });
-  $("sortSelect").addEventListener("change", function(){ state.sort = this.value; renderGrid(); });
-  $("maxPrice").addEventListener("input", function(){
-    state.maxPrice = Number(this.value);
-    $("maxPriceLbl").textContent = "Up to $" + state.maxPrice;
-    renderGrid();
   });
   ["finderOccasion","finderStyle"].forEach(function(id){
     $(id).addEventListener("change", renderFinder);
