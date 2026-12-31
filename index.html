@@ -497,8 +497,9 @@ textarea.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;
    OWNER: edit the SHOP block below before launch (pickup address,
    delivery area, e-Transfer email, Facebook / Instagram links).
    Prices, products and custom-bouquet pricing live further down.
-   Orders on this static page are demo only until payment + email
-   are connected — the checkout says so to customers.
+   Payment is Interac e-Transfer only. Customers send the total to
+   the e-Transfer email below with their order code in the message;
+   the owner then emails them confirming "I got your order".
    ============================================================ */
 var SHOP = {
   name: "tsukii0909",
@@ -519,7 +520,7 @@ var SHOP = {
   leadDays: 2,
   deliverySlots: ["10am–1pm", "1–4pm", "4–7pm"],
   pickupSlots: ["10am–12pm", "12–3pm", "3–6pm"],
-  etransferEmail: "",        /* e.g. "orders@yourshop.ca" */
+  etransferEmail: "tsukii0909@gmail.com",
   facebookUrl: "",           /* e.g. "https://facebook.com/yourpage" */
   instagramUrl: ""           /* e.g. "https://instagram.com/yourhandle" */
 };
@@ -633,6 +634,10 @@ function loadSaved(){
     var raw = window.localStorage.getItem(ADMIN_KEY);
     if (raw) applyData(JSON.parse(raw));
   } catch(e){ /* storage unavailable (private mode / sandbox) — defaults still work */ }
+  if (!String(SHOP.etransferEmail || "").trim()) SHOP.etransferEmail = "tsukii0909@gmail.com";
+}
+function etransferEmail(){
+  return String(SHOP.etransferEmail || "").trim() || "tsukii0909@gmail.com";
 }
 var saveFailed = false;
 function saveAdmin(){
@@ -761,8 +766,8 @@ function renderStatic(){
   var faqs = [
     ["How long does making take?", "Each piece is handmade to order. Please order at least " + SHOP.leadDays + " days ahead — the checkout calendar starts from the earliest date we can promise."],
     ["Where do you deliver?", SHOP.deliveryArea + " Delivery is " + money(SHOP.deliveryFeeCents) + ", free on orders over " + money(SHOP.freeDeliveryOverCents) + ". Pick your date and time window at checkout."],
-    ["Can I pick up instead?", "Yes. Pickup is at " + SHOP.pickupAddress + " (" + SHOP.pickupHours + "). Choose a pickup window at checkout and pay by e-Transfer or when you arrive."],
-    ["How do I pay?", "Interac e-Transfer or pay on pickup/delivery. We never ask for card numbers on this site."],
+    ["Can I pick up instead?", "Yes. Pickup is at " + SHOP.pickupAddress + " (" + SHOP.pickupHours + "). Choose a pickup window at checkout and pay by Interac e-Transfer to " + etransferEmail() + " before pickup."],
+    ["How do I pay?", "Interac e-Transfer only — there is no other payment option. Send your order total to " + etransferEmail() + " and include your order code in the e-Transfer message. Once we receive your payment, we will email you confirming \u201cI got your order.\u201d We never ask for card numbers on this site."],
     ["How do I care for handmade flowers?", "Keep them dry and out of harsh direct sun. A gentle shake or cool hair-dryer puff lifts dust. They never need water."],
     ["Can I customise colours or add a message?", "Yes — use Build your bouquet for flower, colour, size, wrap and extras, and add a card message at checkout. Frames can carry your printed words; tell us the text in the order notes."]
   ];
@@ -785,8 +790,8 @@ function renderStatic(){
     "<div><h2>Good to know</h2><ul>" +
     "<li>Handmade to order — order "+SHOP.leadDays+" days ahead</li>" +
     "<li>Free local delivery over "+money(SHOP.freeDeliveryOverCents)+"</li>" +
-    "<li>Handwritten card with every order</li></ul>" +
-    '<p class="social-note">Preview shop: orders are demo until the owner connects payment &amp; email.</p></div>';
+    "<li>Handwritten card with every order</li>" +
+    '<li>Pay by Interac e-Transfer only: '+esc(etransferEmail())+'</li></ul></div>';
   $("copyright").textContent = "© " + new Date().getFullYear() + " " + SHOP.name + " · Handmade with care";
   Array.prototype.forEach.call(document.querySelectorAll("[data-social]"), function(btn){
     btn.addEventListener("click", function(){
@@ -1008,7 +1013,7 @@ function renderModal(){
       '<button type="button" class="heart-toggle'+(wished?" on":"")+'" id="modalWish" aria-label="'+(wished?"Remove from wishlist":"Save to wishlist")+'">'+I.heart+"</button></div>" +
     '<button type="button" class="btn btn-primary full-btn" id="modalAdd"'+(p.stock<=0?" disabled":"")+">" +
       (p.stock>0 ? "Add to bag · "+money(p.priceCents*m.qty) : "Sold out") + "</button>" +
-    '<p class="secure-note">'+I.shield+" Checkout by e-Transfer or pay on pickup — no card numbers on this site</p>" +
+     '<p class="secure-note">'+I.shield+" Pay by Interac e-Transfer only to "+esc(etransferEmail())+" — no card numbers on this site</p>" +
     "</div></div>";
   $("modalClose").addEventListener("click", closeModal);
   Array.prototype.forEach.call($("modalHost").querySelectorAll("[data-chip]"), function(btn){
@@ -1123,7 +1128,8 @@ function renderCheckout(){
 
     "<section><h2>Your details</h2><div class=\"form-grid\">" +
     '<label class="field"><span>Full name *</span><input type="text" id="coName" autocomplete="name" aria-label="Full name" /></label>' +
-    '<label class="field"><span>Email for confirmation *</span><input type="email" id="coEmail" autocomplete="email" aria-label="Email" /></label>' +
+    '<label class="field"><span>Email for confirmation *</span><input type="email" id="coEmail" autocomplete="email" required aria-label="Email" placeholder="you@example.com" />' +
+    '<span class="hint">Required — we email you \u201cI got your order\u201d at this address after your e-Transfer is received.</span></label>' +
     '<label class="field"><span>Phone (for delivery updates)</span><input type="tel" id="coPhone" autocomplete="tel" aria-label="Phone" /></label>' +
     "</div></section>" +
 
@@ -1155,15 +1161,13 @@ function renderCheckout(){
     '<label class="field" style="margin-top:.8rem"><span>Order notes</span>' +
       '<textarea id="coNotes" rows="2" aria-label="Order notes" placeholder="Frame wording, colour tweaks, gate code…"></textarea></label></section>' +
 
-    "<section><h2>Payment</h2><div class=\"pay-list\">" +
-    '<button type="button" class="pay-choice" data-pay="etransfer" aria-pressed="'+(f.paymentMethod==="etransfer")+'">'+I.landmark+
-      '<span><span class="t">Interac e-Transfer</span><span class="d">'+
-      (SHOP.etransferEmail ? "Send to "+esc(SHOP.etransferEmail)+" after ordering, with your order code in the message."
-        : "We confirm the e-Transfer email with your order code after ordering.")+
-      '</span></span><span class="check">'+I.check+"</span></button>" +
-    '<button type="button" class="pay-choice" data-pay="pay_on_pickup" aria-pressed="'+(f.paymentMethod==="pay_on_pickup")+'">'+I.banknote+
-      '<span><span class="t">Pay on pickup / delivery</span><span class="d">Cash or e-Transfer when your flowers change hands.</span></span>' +
-      '<span class="check">'+I.check+"</span></button></div>" +
+    "<section><h2>Payment — Interac e-Transfer only</h2><div class=\"pay-list\">" +
+    '<div class="pay-choice" aria-label="Payment method: Interac e-Transfer only">'+I.landmark+
+      '<span><span class="t">Interac e-Transfer to '+esc(etransferEmail())+'</span><span class="d">'+
+      "This is the only payment option. After you place your order, send "+money(t.total)+
+      " to "+esc(etransferEmail())+" and include your order code in the e-Transfer message. "+
+      "Once we receive your payment, we will email you confirming \u201cI got your order.\u201d"+
+      '</span></span><span class="check" style="display:block">'+I.check+"</span></div></div>" +
     '<p class="secure-note">'+I.shield+" No card numbers are collected or stored on this site.</p></section>" +
     "</div>" +
 
@@ -1180,10 +1184,10 @@ function renderCheckout(){
     '<div class="total"><dt>Total</dt><dd>'+money(t.total)+"</dd></div></dl>" +
     '<div id="checkoutError"></div>' +
     '<button type="submit" class="btn btn-primary full-btn">Place order · '+money(t.total)+"</button>" +
-    '<p class="hint" style="text-align:center;margin-top:.6rem">You get an order code right away to keep or send to us.</p>' +
-    '<p class="demo-note"><strong>Preview shop:</strong> this static page cannot take payment or send email yet, ' +
-    "so orders placed here are demo orders until the owner connects payment &amp; email. " +
-    "Your order code and details are shown on the next screen to copy and send to the shop.</p>" +
+    '<p class="hint" style="text-align:center;margin-top:.6rem">Next screen shows your order code and the e-Transfer instructions.</p>' +
+    '<p class="demo-note"><strong>Pay by Interac e-Transfer only:</strong> send '+money(t.total)+
+    ' to <strong>'+esc(etransferEmail())+'</strong> after ordering, with your order code in the e-Transfer message. ' +
+    "We will email you confirming \u201cI got your order\u201d after your payment is received.</p>" +
     "</aside></div></form>";
   bindNav($("checkoutHost"));
   /* preserve typed values across re-renders */
@@ -1202,15 +1206,12 @@ function renderCheckout(){
   Array.prototype.forEach.call($("slotChips").querySelectorAll("[data-slot]"), function(b){
     b.addEventListener("click", function(){ stash(); f.slot = b.getAttribute("data-slot"); renderCheckout(); });
   });
-  Array.prototype.forEach.call($("checkoutHost").querySelectorAll("[data-pay]"), function(b){
-    b.addEventListener("click", function(){ stash(); f.paymentMethod = b.getAttribute("data-pay"); renderCheckout(); });
-  });
   $("checkoutForm").addEventListener("submit", function(ev){
     ev.preventDefault(); stash();
     var name = $("coName").value.trim(), email = $("coEmail").value.trim();
     var err = "";
     if (!name) err = "Please add your name.";
-    else if (email.indexOf("@") < 1 || email.indexOf(".") < 0) err = "Please add a valid email for your confirmation.";
+    else if (email.indexOf("@") < 1 || email.indexOf(".") < 0) err = "Please add your email — it is required so we can email you \u201cI got your order\u201d after payment.";
     else if (f.fulfilment==="delivery" && !$("coAddress").value.trim()) err = "Please add the delivery address.";
     else if (!$("coDate").value || $("coDate").value < minDate)
       err = "Handmade pieces need " + SHOP.leadDays + " days — earliest date is " + minDate + ".";
@@ -1229,7 +1230,7 @@ function renderCheckout(){
       postal: f.fulfilment==="delivery" && $("coPostal") ? $("coPostal").value.trim() : "",
       date:$("coDate").value, slot:f.slot,
       card:$("coCard").value.trim(), notes:$("coNotes").value.trim(),
-      paymentMethod:f.paymentMethod, totals:tt,
+      paymentMethod:"etransfer", totals:tt,
       items: state.cart.map(function(i){
         return { name:i.name, qty:i.qty, unitPriceCents:i.unitPriceCents, optionsText:i.optionsText };
       })
@@ -1249,18 +1250,20 @@ function orderText(o){
     (o.address ? "\nDeliver to: "+o.address+(o.city?", "+o.city:"")+(o.postal?" "+o.postal:"") : "")+
     "\nSubtotal "+money(o.totals.subtotal)+" · Delivery "+money(o.totals.deliveryFee)+
     " · Tax "+money(o.totals.tax)+"\nTotal: "+money(o.totals.total)+
-    "\nPayment: "+(o.paymentMethod==="etransfer"?"Interac e-Transfer":"Pay on pickup/delivery")+
+    "\nPayment: Interac e-Transfer only — send "+money(o.totals.total)+" to "+etransferEmail()+
+    " and include order code "+o.code+" in the e-Transfer message."+
     (o.card ? '\nCard message: "'+o.card+'"' : "")+(o.notes ? "\nNotes: "+o.notes : "")+
     "\nName: "+o.name+" · "+o.email+(o.phone ? " · "+o.phone : "");
 }
 function renderConfirmation(){
   var o = state.lastOrder; if (!o) return;
-  var payNote = o.paymentMethod==="etransfer"
-    ? "Next step: send your Interac e-Transfer" + (SHOP.etransferEmail ? " to <strong>"+esc(SHOP.etransferEmail)+"</strong>" : "") +
-      " with <strong>"+esc(o.code)+"</strong> in the message. We start making once payment lands."
-    : "Pay when your flowers change hands — cash or e-Transfer.";
+  var payNote = "Please send an Interac e-Transfer for <strong>"+money(o.totals.total)+"</strong> to <strong>"+
+    esc(etransferEmail())+"</strong>. Include your order code <strong>"+esc(o.code)+
+    "</strong> in the e-Transfer message so we can match your payment to this order. "+
+    "After we receive your payment, we will email you at <strong>"+esc(o.email)+
+    "</strong> confirming \u201cI got your order.\u201d";
   $("confirmHost").innerHTML =
-    '<span class="seal">'+I.check+"</span><h1>Order confirmed</h1>" +
+    '<span class="seal">'+I.landmark+"</span><h1>Order placed — send your e-Transfer</h1>" +
     '<p class="code-line">Order code <strong>'+esc(o.code)+"</strong> · Total <strong>"+money(o.totals.total)+"</strong></p>" +
     '<div class="confirm-card">' +
     "<p>"+I.mail+"<span>Keep this code for your records, <strong>"+esc(o.name)+"</strong>. " +
@@ -1269,18 +1272,22 @@ function renderConfirmation(){
     "<ul>"+o.items.map(function(i){
       return "<li>"+i.qty+" × "+esc(i.name)+(i.optionsText?" ("+esc(i.optionsText)+")":"")+" — "+money(i.unitPriceCents*i.qty)+"</li>";
     }).join("")+"</ul>" +
-    "<p>"+(o.paymentMethod==="etransfer"?I.landmark:I.banknote)+"<span>"+payNote+"</span></p>" +
+    "<p>"+I.landmark+"<span>"+payNote+"</span></p>" +
     '<p class="dim">Every piece is handmade to order. If anything about your date or colours needs adjusting, message the shop with your order code.</p>' +
-    '<p class="demo-note"><strong>Preview shop:</strong> no payment was taken and no email was sent — ' +
-    "this demo order lives only on this screen until the owner connects payment &amp; email. " +
-    "Copy the details below and send them to the shop to place it for real.</p></div>" +
+    '<p class="demo-note"><strong>One more step:</strong> tap <strong>Email order details</strong> below to send ' +
+    "this order to "+esc(etransferEmail())+", then send your e-Transfer for "+money(o.totals.total)+
+    " with order code "+esc(o.code)+" in the message. We will email you confirming \u201cI got your order\u201d " +
+    "after your payment is received.</p></div>" +
     '<div class="btn-row" style="justify-content:center">' +
+    '<a class="btn btn-primary" href="mailto:'+esc(etransferEmail())+'?subject='+
+      encodeURIComponent("Order "+o.code+" — "+SHOP.name)+'&body='+encodeURIComponent(orderText(o))+'">'+
+      I.mail+" Email order details</a>" +
     '<button type="button" class="btn btn-outline" id="copyOrder">'+I.copy+" Copy order details</button>" +
     '<button type="button" class="btn btn-primary" data-nav="shop">Keep browsing</button></div>';
   bindNav($("confirmHost"));
   $("copyOrder").addEventListener("click", function(){
     var text = orderText(o);
-    function done(){ notice("Order details copied — paste them into a message to the shop."); }
+    function done(){ notice("Order details copied — they include the e-Transfer email and total."); }
     if (navigator.clipboard && navigator.clipboard.writeText){
       navigator.clipboard.writeText(text).then(done, function(){ fallback(); });
     } else fallback();
@@ -1477,7 +1484,7 @@ function renderAdmin(){
       shopNumField("leadDays","Making time (days)","1","Earliest delivery/pickup date customers can pick.") +
       shopField("pickupAddress","Pickup address", "text", true) +
       shopField("pickupHours","Pickup hours") +
-      shopField("etransferEmail","e-Transfer email","email",false,"Shown to customers who pay by Interac e-Transfer.") +
+      shopField("etransferEmail","e-Transfer email","email",false,"The only payment option. Customers send their total here with their order code, then you email them confirming you got their order.") +
       shopArea("deliveryArea","Delivery area text") +
     "</div></section>" +
 
