@@ -500,6 +500,13 @@ textarea.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;
    Payment is Interac e-Transfer only. Customers send the total to
    the e-Transfer email below with their order code in the message;
    the owner then emails them confirming "I got your order".
+   Orders are emailed to the shop automatically via FormSubmit
+   (https://formsubmit.co/ajax/tsukii0909@gmail.com). IMPORTANT:
+   the first order triggers a one-time activation email to that
+   inbox — the owner must click "Activate Form" in it before
+   automatic order emails will arrive. Until then (or if sending
+   ever fails) checkout shows a manual "Email order details"
+   fallback so no order is lost.
    ============================================================ */
 var SHOP = {
   name: "tsukii0909",
@@ -1183,8 +1190,8 @@ function renderCheckout(){
     "<div><dt>Tax ("+SHOP.taxRatePercent+"%)</dt><dd>"+money(t.tax)+"</dd></div>" +
     '<div class="total"><dt>Total</dt><dd>'+money(t.total)+"</dd></div></dl>" +
     '<div id="checkoutError"></div>' +
-    '<button type="submit" class="btn btn-primary full-btn">Place order · '+money(t.total)+"</button>" +
-    '<p class="hint" style="text-align:center;margin-top:.6rem">Next screen shows your order code and the e-Transfer instructions.</p>' +
+    '<button type="submit" class="btn btn-primary full-btn" id="placeOrderBtn">Place order · '+money(t.total)+"</button>" +
+    '<p class="hint" id="orderSendStatus" role="status" style="text-align:center;margin-top:.6rem">Your order details are emailed to the shop automatically when you place your order. Next screen shows your order code and the e-Transfer instructions.</p>' +
     '<p class="demo-note"><strong>Pay by Interac e-Transfer only:</strong> send '+money(t.total)+
     ' to <strong>'+esc(etransferEmail())+'</strong> after ordering, with your order code in the e-Transfer message. ' +
     "We will email you confirming \u201cI got your order\u201d after your payment is received.</p>" +
@@ -1235,8 +1242,77 @@ function renderCheckout(){
         return { name:i.name, qty:i.qty, unitPriceCents:i.unitPriceCents, optionsText:i.optionsText };
       })
     };
-    state.cart = []; checkout = null; renderHeader();
-    renderConfirmation(); showView("confirmation");
+    state.lastOrder.emailStatus = "sending";
+    var btn = $("placeOrderBtn"), status = $("orderSendStatus");
+    if (btn){ btn.disabled = true; btn.textContent = "Sending order to shop…"; }
+    if (status) status.textContent = "Sending your order details to the shop… please wait a moment.";
+    sendOrderEmail(state.lastOrder).then(function(ok){
+      state.lastOrder.emailStatus = ok ? "sent" : "failed";
+      state.cart = []; checkout = null; renderHeader();
+      renderConfirmation(); showView("confirmation");
+    });
+  });
+}
+
+/* ---------- automatic order email (FormSubmit) ---------- */
+function orderEmailEndpoint(){
+  var e = etransferEmail();
+  return e === "tsukii0909@gmail.com"
+    ? "https://formsubmit.co/ajax/tsukii0909@gmail.com"
+    : "https://formsubmit.co/ajax/" + encodeURIComponent(e);
+}
+function sendOrderEmail(o){
+  var itemsText = o.items.map(function(i){
+    return i.qty + " × " + i.name + (i.optionsText ? " (" + i.optionsText + ")" : "") +
+      " — " + money(i.unitPriceCents * i.qty);
+  }).join("\n");
+  var address = o.fulfilment === "delivery"
+    ? [o.address, o.city, o.postal].filter(Boolean).join(", ") : "Pickup — " + SHOP.pickupAddress;
+  var payload = {
+    _subject: "New " + SHOP.name + " order " + o.code,
+    _template: "table",
+    _captcha: "false",
+    _replyto: o.email,
+    name: o.name,
+    email: o.email,
+    phone: o.phone || "—",
+    order_code: o.code,
+    customer_name: o.name,
+    customer_email: o.email,
+    customer_phone: o.phone || "—",
+    fulfillment: o.fulfilment === "delivery" ? "Local delivery" : "Pickup",
+    date: o.date,
+    time_window: o.slot,
+    delivery_address: address,
+    items: itemsText,
+    card_message: o.card || "—",
+    order_notes: o.notes || "—",
+    subtotal: money(o.totals.subtotal),
+    delivery: money(o.totals.deliveryFee),
+    tax: money(o.totals.tax),
+    total: money(o.totals.total),
+    payment: "Interac e-Transfer only — customer instructed to send " + money(o.totals.total) +
+      " to " + etransferEmail() + " with order code " + o.code +
+      " in the e-Transfer message. Email the customer \"I got your order\" once payment is received.",
+    message: orderText(o),
+    order_details: orderText(o)
+  };
+  var controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  var timer = controller ? setTimeout(function(){ controller.abort(); }, 20000) : null;
+  return fetch(orderEmailEndpoint(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    body: JSON.stringify(payload),
+    signal: controller ? controller.signal : undefined
+  }).then(function(res){
+    if (timer) clearTimeout(timer);
+    if (!res.ok) return false;
+    return res.json().then(function(data){
+      return !data || data.success === true || data.success === "true";
+    }, function(){ return true; });
+  }).catch(function(){
+    if (timer) clearTimeout(timer);
+    return false;
   });
 }
 
@@ -1274,14 +1350,22 @@ function renderConfirmation(){
     }).join("")+"</ul>" +
     "<p>"+I.landmark+"<span>"+payNote+"</span></p>" +
     '<p class="dim">Every piece is handmade to order. If anything about your date or colours needs adjusting, message the shop with your order code.</p>' +
-    '<p class="demo-note"><strong>One more step:</strong> tap <strong>Email order details</strong> below to send ' +
-    "this order to "+esc(etransferEmail())+", then send your e-Transfer for "+money(o.totals.total)+
-    " with order code "+esc(o.code)+" in the message. We will email you confirming \u201cI got your order\u201d " +
-    "after your payment is received.</p></div>" +
+    (o.emailStatus === "sent"
+      ? '<p class="demo-note"><strong>Order details emailed to the shop automatically.</strong> ' +
+        "Now send your e-Transfer for "+money(o.totals.total)+" to "+esc(etransferEmail())+
+        " with order code "+esc(o.code)+" in the message. We will email you confirming \u201cI got your order\u201d " +
+        "after your payment is received.</p>"
+      : '<p class="error-box" role="alert"><strong>Your order could not be emailed to the shop automatically.</strong> ' +
+        "Please tap <strong>Email order details</strong> below to send this order to "+esc(etransferEmail())+
+        " yourself (or copy the details and send them), then send your e-Transfer for "+money(o.totals.total)+
+        " with order code "+esc(o.code)+" in the message. We will email you confirming \u201cI got your order\u201d " +
+        "after your payment is received.</p>") +
+    "</div>" +
     '<div class="btn-row" style="justify-content:center">' +
-    '<a class="btn btn-primary" href="mailto:'+esc(etransferEmail())+'?subject='+
-      encodeURIComponent("Order "+o.code+" — "+SHOP.name)+'&body='+encodeURIComponent(orderText(o))+'">'+
-      I.mail+" Email order details</a>" +
+    (o.emailStatus === "sent" ? "" :
+      '<a class="btn btn-primary" href="mailto:'+esc(etransferEmail())+'?subject='+
+        encodeURIComponent("Order "+o.code+" — "+SHOP.name)+'&body='+encodeURIComponent(orderText(o))+'">'+
+        I.mail+" Email order details</a>") +
     '<button type="button" class="btn btn-outline" id="copyOrder">'+I.copy+" Copy order details</button>" +
     '<button type="button" class="btn btn-primary" data-nav="shop">Keep browsing</button></div>';
   bindNav($("confirmHost"));
@@ -1484,7 +1568,7 @@ function renderAdmin(){
       shopNumField("leadDays","Making time (days)","1","Earliest delivery/pickup date customers can pick.") +
       shopField("pickupAddress","Pickup address", "text", true) +
       shopField("pickupHours","Pickup hours") +
-      shopField("etransferEmail","e-Transfer email","email",false,"The only payment option. Customers send their total here with their order code, then you email them confirming you got their order.") +
+      shopField("etransferEmail","e-Transfer & order email","email",false,"The only payment option, and where orders are emailed automatically. Customers send their total here with their order code, then you email them confirming you got their order. First order sends a one-time FormSubmit activation email to this inbox — click Activate Form in it so automatic order emails arrive.") +
       shopArea("deliveryArea","Delivery area text") +
     "</div></section>" +
 
